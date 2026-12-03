@@ -1,0 +1,4 @@
+data
+.venv
+gbnc.duckdb
+__pycache__
