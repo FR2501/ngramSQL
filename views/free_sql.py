@@ -3,7 +3,7 @@ from streamlit_ace import st_ace
 
 import db
 import result_chart
-import timeout_exec
+import state
 
 st.title("Free SQL")
 
@@ -22,7 +22,7 @@ st.session_state["free_sql_last_seen"] = sql
 
 if sql_changed and sql.strip():
     with st.spinner("Executing query ..."):
-        df, truncated, error, timing = timeout_exec.run_with_timeout(sql, row_cap=db.DEFAULT_ROW_CAP)
+        df, truncated, error, timing = state.run_query(sql, row_cap=db.DEFAULT_ROW_CAP)
 
         if error:
             st.error(f"Query failed: {error}")

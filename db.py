@@ -1,5 +1,6 @@
 from __future__ import annotations
-from typing import List
+from dataclasses import dataclass
+from typing import Dict, List
 
 import duckdb
 from pathlib import Path
@@ -158,23 +159,55 @@ def sync(con: duckdb.DuckDBPyConnection, data_dir: Path = DATA_DIR) -> List[str]
             [file_name, table_name, mtime, datetime.now(timezone.utc).replace(tzinfo=None)],
         )
 
-        for file_name, (table_name, _) in manifest_by_name.items():
-            if file_name in parquet_names:
-                continue
-            
-            down_sql_path = data_dir / file_name.replace(".parquet", ".down.sql")
+    for file_name, (table_name, _) in manifest_by_name.items():
+        if file_name in parquet_names:
+            continue
+        
+        down_sql_path = data_dir / file_name.replace(".parquet", ".down.sql")
 
-            if down_sql_path.exists():
-                con.execute(down_sql_path.read_text())
-                log.append(f"ran {down_sql_path.name} (teardown)")
+        if down_sql_path.exists():
+            con.execute(down_sql_path.read_text())
+            log.append(f"ran {down_sql_path.name} (teardown)")
 
-            _drop_corpus_views(con, table_name)
-            con.execute(f"DROP TABLE IF EXISTS {table_name}")
-            con.execute("DELETE FROM _ingest_manifest WHERE file_name = ?", [file_name])
-            log.append(f"dropped table {table_name!r} (source file removed: {file_name})")
+        _drop_corpus_views(con, table_name)
+        con.execute(f"DROP TABLE IF EXISTS {table_name}")
+        con.execute("DELETE FROM _ingest_manifest WHERE file_name = ?", [file_name])
+        log.append(f"dropped table {table_name!r} (source file removed: {file_name})")
 
     # Recreate views if anything changed
     if log:
         _rebuild_corpus_views(con, log)
 
     return log
+
+
+@dataclass
+class ChangeSet:
+    new: List[str]
+    changed: List[str]
+    removed: List[str]
+
+    def has_no_changes(self) -> bool:
+        return not self.new and not self.changed and not self.removed
+
+
+def pending_changes(con: duckdb.DuckDBPyConnection, data_dir: Path = DATA_DIR) -> ChangeSet:
+    manifest = dict(con.execute("SELECT file_name, file_mtime FROM _ingest_manifest").fetchall())
+
+    new: List[str] = []
+    changed: List[str] = []
+    present = set()
+
+    for parquet_file in sorted(data_dir.glob("*.parquet")):
+        present.add(parquet_file.name)
+
+        if parquet_file.name not in manifest:
+            new.append(parquet_file.name)
+        else:
+            old_mtime = manifest[parquet_file.name]
+
+            if old_mtime is None or _file_mtime(parquet_file) > old_mtime:
+                changed.append(parquet_file.name)
+
+    removed = sorted(name for name in manifest if name not in present)
+    return ChangeSet(new, changed, removed)

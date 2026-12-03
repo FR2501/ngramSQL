@@ -4,7 +4,6 @@ import db
 import result_chart
 import state
 import template_engine as te
-import timeout_exec
 
 st.title("Query Builder")
 
@@ -51,7 +50,7 @@ with right:
 
 if st.button("Run"):
     with st.spinner("Running..."):
-        df, truncated, error, timing = timeout_exec.run_with_timeout(rendered_sql, row_cap=1000)
+        df, truncated, error, timing = state.run_query(rendered_sql, row_cap=db.DEFAULT_ROW_CAP)
 
     if error:
         st.error(f"Query failed: {error}")

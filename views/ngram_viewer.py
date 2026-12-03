@@ -4,9 +4,9 @@ import pandas as pd
 
 import queries
 import state
+from sync import GateTimeout
 
 
-con = state.get_cursor()
 corpus = state.get_selected_corpus()
 
 st.title("Ngram Viewer")
@@ -27,7 +27,11 @@ ngram_texts = [t.strip() for t in ngram_input.split(",") if t.strip()]
 
 if ngram_texts:
     try:
-        series_list, not_found = queries.get_ngram_series(con, corpus, ngram_texts)
+        with state.get_database().reading() as read:
+            series_list, not_found = queries.get_ngram_series(read.cursor(), corpus, ngram_texts)
+    except GateTimeout:
+        st.info(state.UPDATING_MESSAGE)
+        st.stop()
     except duckdb.CatalogException:
         st.error(f"Table for corpus {corpus} not found in the database.")
         st.stop()

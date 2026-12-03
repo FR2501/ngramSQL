@@ -1,30 +1,31 @@
 from __future__ import annotations
-import duckdb
 import streamlit as st
 from typing import List, Optional
 
 import db
+import timeout_exec
+from sync import GateTimeout, GatedDatabase
+from data_watcher import Watchdog
+
+UPDATING_MESSAGE = "The data is being updated. Please try again in a moment."
 
 @st.cache_resource
-def get_db_connection() -> duckdb.DuckDBPyConnection:
-    rw_con = db.get_connection()
-    db.sync(rw_con)
-    rw_con.close()
+def get_database() -> GatedDatabase:
+    database = GatedDatabase()
+    database.start()
 
-    con = duckdb.connect(db.DB_PATH, read_only=True)
-    con.execute(f"SET memory_limit = '{db.MEMORY_LIMIT}'")
-    con.execute(f"SET threads = {db.THREADS}")
-    return con
+    Watchdog(database).start()
 
-
-def get_cursor() -> duckdb.DuckDBPyConnection:
-    return get_db_connection().cursor()
-
-
-@st.cache_resource
-def get_corpora() -> List[str]:
-    return db.detect_corpora(get_cursor())
+    return database
 
 
 def get_selected_corpus() -> Optional[str]:
     return st.session_state.get("corpus")
+
+
+def run_query(sql: str, row_cap: int = db.DEFAULT_ROW_CAP):
+    try:
+        with get_database().reading():
+            return timeout_exec.run_with_timeout(sql, row_cap=row_cap)
+    except GateTimeout:
+        return None, False, UPDATING_MESSAGE, None

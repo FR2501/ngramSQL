@@ -4,7 +4,7 @@ import state
 
 st.set_page_config(page_title="ngramSQL", layout="wide")
 
-corpora = state.get_corpora()
+corpora = state.get_database().corpora
 if st.session_state.get("corpus") not in corpora:
     st.session_state.pop("corpus", None)  # stale selection (corpus no longer exists)
 
