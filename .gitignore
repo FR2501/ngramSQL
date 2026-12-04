@@ -2,3 +2,4 @@ data
 .venv
 gbnc.duckdb
 __pycache__
+gbnc.duckdb.tmp

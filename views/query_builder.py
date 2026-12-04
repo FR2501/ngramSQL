@@ -9,12 +9,17 @@ st.title("Query Builder")
 
 template_files = te.list_templates()
 
+store = st.session_state.setdefault("qb_store", {"template": None, "params": {}})
+
 if not template_files:
     st.info(f"No templates found in {te.TEMPLATES_DIR}. Add a .sql file with :param placeholders.")
     st.stop()
 
 names = [p.stem for p in template_files]
-selected_name = st.selectbox("Template", names)
+if "qb_template" not in st.session_state and store["template"] in names:
+    st.session_state["qb_template"] = store["template"]
+selected_name = st.selectbox("Template", names, key="qb_template")
+store["template"] = selected_name
 selected_path = template_files[names.index(selected_name)]
 sql_text = selected_path.read_text()
 
@@ -40,7 +45,13 @@ with left:
             if p == te.NGRAM_TOKENS_PARAM
             else None
         )
-        values[p] = st.text_input(p, key=f"qb_param_{selected_name}_{p}", help=help_text)
+        key = f"qb_param_{selected_name}_{p}"
+
+        if key not in st.session_state:
+            st.session_state[key] = store["params"].get(p, "")
+            
+        values[p] = st.text_input(p, key=key, help=help_text)
+        store["params"][p] = values[p]
 
 rendered_sql = te.render(sql_text, values, corpus)
 
